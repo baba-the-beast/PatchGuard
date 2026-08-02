@@ -9,6 +9,12 @@ from app.services.patch_engine import find_vulnerability
 from app.services.process import ProcessError, run_command
 from app.services.vulnerability_intelligence import calculate_security_score
 
+try:
+    import google.generativeai as genai
+    GEMINI_AVAILABLE = True
+except ImportError:
+    GEMINI_AVAILABLE = False
+
 
 logger = logging.getLogger(__name__)
 
@@ -78,10 +84,22 @@ async def build_pr_description(
     settings: Settings,
 ) -> str:
     fallback = fallback_pr_description(patch, vulnerability, before_score, after_score)
-    if not settings.anthropic_api_key:
+    if not settings.anthropic_api_key and not settings.gemini_api_key:
         return fallback
 
     facts = fallback
+    
+    if settings.gemini_api_key and GEMINI_AVAILABLE:
+        text = await call_gemini_for_pr(facts, settings)
+    elif settings.anthropic_api_key:
+        text = await call_anthropic_for_pr(facts, settings)
+    else:
+        return fallback
+    
+    return text or fallback
+
+
+async def call_anthropic_for_pr(facts: str, settings: Settings) -> str:
     client = anthropic.AsyncAnthropic(api_key=settings.anthropic_api_key)
     try:
         response = await client.messages.create(
@@ -90,12 +108,25 @@ async def build_pr_description(
             system=DESCRIPTION_SYSTEM_PROMPT,
             messages=[{"role": "user", "content": facts}],
         )
+        return "".join(block.text for block in response.content if block.type == "text").strip()
     except anthropic.APIError as exc:
-        logger.error("pr description generation failed", extra={"cve_id": patch.cve_id, "error": str(exc)})
-        return fallback
+        logger.error("pr description generation failed", extra={"error": str(exc)})
+        return ""
 
-    text = "".join(block.text for block in response.content if block.type == "text").strip()
-    return text or fallback
+
+async def call_gemini_for_pr(facts: str, settings: Settings) -> str:
+    genai.configure(api_key=settings.gemini_api_key)
+    model = genai.GenerativeModel(
+        model_name=settings.gemini_model,
+        system_instruction=DESCRIPTION_SYSTEM_PROMPT
+    )
+    
+    try:
+        response = await model.generate_content_async(facts)
+        return response.text.strip()
+    except Exception as exc:
+        logger.error("gemini pr description failed", extra={"error": str(exc)})
+        return ""
 
 
 def branch_name_for(patch: PatchRecord) -> str:

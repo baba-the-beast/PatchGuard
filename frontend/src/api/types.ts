@@ -27,6 +27,10 @@ export interface VulnerabilityRecord {
   severity_score: number | null;
   affected_ranges: string[];
   fixed_versions: string[];
+  cve_ids: string[];
+  known_exploited: boolean;
+  kev_due_date: string | null;
+  kev_required_action: string | null;
   node_id: string;
   depth: number;
   paths: string[][];

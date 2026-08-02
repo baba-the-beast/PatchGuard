@@ -21,6 +21,7 @@ export function CveTable({ vulnerabilities, latestPatchByCve, patchingCveId, onT
   const sorted = useMemo(() => {
     const copy = [...vulnerabilities];
     copy.sort((a, b) => {
+      if (a.known_exploited !== b.known_exploited) return a.known_exploited ? -1 : 1;
       let comparison = 0;
       if (sortKey === "severity") {
         comparison = SEVERITY_ORDER.indexOf(a.severity) - SEVERITY_ORDER.indexOf(b.severity);
@@ -76,7 +77,14 @@ export function CveTable({ vulnerabilities, latestPatchByCve, patchingCveId, onT
                   <td className="px-4 py-3">
                     <SeverityBadge severity={vulnerability.severity} />
                   </td>
-                  <td className="px-4 py-3 font-mono text-xs text-ink">{vulnerability.id}</td>
+                  <td className="px-4 py-3 font-mono text-xs text-ink">
+                    <div>{vulnerability.id}</div>
+                    {vulnerability.known_exploited && (
+                      <span title={vulnerability.kev_required_action ?? "Listed in CISA's Known Exploited Vulnerabilities catalog"} className="mt-1 inline-flex rounded border border-critical/50 bg-critical/10 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-critical">
+                        CISA KEV{vulnerability.kev_due_date ? ` · Due ${vulnerability.kev_due_date}` : ""}
+                      </span>
+                    )}
+                  </td>
                   <td className="px-4 py-3 font-mono text-xs text-inkDim">
                     {vulnerability.package}
                     <span className="text-inkFaint">@{vulnerability.version}</span>

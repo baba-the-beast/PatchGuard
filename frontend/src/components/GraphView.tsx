@@ -54,7 +54,12 @@ export function GraphView({ graph }: GraphViewProps) {
   function measure(node: HTMLDivElement | null) {
     containerRef.current = node;
     if (node) {
-      setDimensions({ width: node.clientWidth, height: node.clientHeight });
+      const newWidth = node.clientWidth;
+      const newHeight = node.clientHeight;
+      setDimensions(prev => {
+        if (prev.width === newWidth && prev.height === newHeight) return prev;
+        return { width: newWidth, height: newHeight };
+      });
     }
   }
 
@@ -64,11 +69,16 @@ export function GraphView({ graph }: GraphViewProps) {
     const observer = new ResizeObserver((entries) => {
       const entry = entries[0];
       if (!entry) return;
-      setDimensions({ width: entry.contentRect.width, height: entry.contentRect.height });
+      const newWidth = entry.contentRect.width;
+      const newHeight = entry.contentRect.height;
+      setDimensions(prev => {
+        if (prev.width === newWidth && prev.height === newHeight) return prev;
+        return { width: newWidth, height: newHeight };
+      });
     });
     observer.observe(node);
     return () => observer.disconnect();
-  }, [graph]);
+  }, []);
 
   if (!graph) {
     return <EmptyGraphState />;

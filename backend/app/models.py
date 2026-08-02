@@ -36,6 +36,10 @@ class VulnerabilityRecord(BaseModel):
     severity_score: float | None = None
     affected_ranges: list[str] = Field(default_factory=list)
     fixed_versions: list[str] = Field(default_factory=list)
+    cve_ids: list[str] = Field(default_factory=list)
+    known_exploited: bool = False
+    kev_due_date: str | None = None
+    kev_required_action: str | None = None
     node_id: str
     depth: int
     paths: list[list[str]]

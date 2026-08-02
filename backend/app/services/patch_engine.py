@@ -11,6 +11,12 @@ from app.models import DependencyGraph, GraphNode, PatchRecord, StoredScan, Vuln
 from app.services.process import ProcessError, run_command
 from app.services.maven_adapter import MavenAdapter
 
+try:
+    import google.generativeai as genai
+    GEMINI_AVAILABLE = True
+except ImportError:
+    GEMINI_AVAILABLE = False
+
 
 logger = logging.getLogger(__name__)
 
@@ -359,11 +365,11 @@ async def try_llm_backport(
         attempt=attempt,
     )
 
-    if not settings.anthropic_api_key:
+    if not settings.anthropic_api_key and not settings.gemini_api_key:
         return PatchRecord(
             **base_kwargs,
             status="needs_manual_review",
-            reason="ANTHROPIC_API_KEY is not configured; cannot generate an LLM backport patch",
+            reason="No LLM API key configured (ANTHROPIC_API_KEY or GEMINI_API_KEY required)",
         )
 
     package_dir = workspace_path / "node_modules" / node.name
@@ -376,19 +382,21 @@ async def try_llm_backport(
         )
 
     prompt = build_prompt(vulnerability, source_files, retry_context)
-    client = anthropic.AsyncAnthropic(api_key=settings.anthropic_api_key)
-    try:
-        response = await client.messages.create(
-            model=settings.anthropic_model,
-            max_tokens=4096,
-            system=SYSTEM_PROMPT,
-            messages=[{"role": "user", "content": prompt}],
+    
+    if settings.gemini_api_key and GEMINI_AVAILABLE:
+        text = await call_gemini_api(prompt, settings)
+    elif settings.anthropic_api_key:
+        text = await call_anthropic_api(prompt, settings)
+    else:
+        return PatchRecord(
+            **base_kwargs,
+            status="needs_manual_review",
+            reason="google-generativeai package not installed. Run: pip install google-generativeai",
         )
-    except anthropic.APIError as exc:
-        logger.error("anthropic api call failed", extra={"cve_id": cve_id, "error": str(exc)})
-        return PatchRecord(**base_kwargs, status="needs_manual_review", reason=f"LLM call failed: {exc}")
+    
+    if not text:
+        return PatchRecord(**base_kwargs, status="needs_manual_review", reason="LLM returned no output")
 
-    text = extract_response_text(response).strip()
     if not text or text.startswith("PATCH_NOT_POSSIBLE"):
         reason = text or "LLM returned no output"
         return PatchRecord(**base_kwargs, status="needs_manual_review", reason=reason)
@@ -418,3 +426,33 @@ async def try_llm_backport(
         )
 
     return PatchRecord(**base_kwargs, status="generated", diff=text)
+
+
+async def call_anthropic_api(prompt: str, settings: Settings) -> str:
+    client = anthropic.AsyncAnthropic(api_key=settings.anthropic_api_key)
+    try:
+        response = await client.messages.create(
+            model=settings.anthropic_model,
+            max_tokens=4096,
+            system=SYSTEM_PROMPT,
+            messages=[{"role": "user", "content": prompt}],
+        )
+        return extract_response_text(response).strip()
+    except anthropic.APIError as exc:
+        logger.error("anthropic api call failed", extra={"error": str(exc)})
+        return ""
+
+
+async def call_gemini_api(prompt: str, settings: Settings) -> str:
+    genai.configure(api_key=settings.gemini_api_key)
+    model = genai.GenerativeModel(
+        model_name=settings.gemini_model,
+        system_instruction=SYSTEM_PROMPT
+    )
+    
+    try:
+        response = await model.generate_content_async(prompt)
+        return response.text.strip()
+    except Exception as exc:
+        logger.error("gemini api call failed", extra={"error": str(exc)})
+        return ""
