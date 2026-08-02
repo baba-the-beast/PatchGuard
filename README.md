@@ -126,6 +126,23 @@ Click "Patch" on any CVE → system generates fix → click "Run Verification" �
 - react-diff-viewer-continued (patch diff)
 - lucide-react (icons)
 
+## Code Style
+
+**Note**: This codebase follows a strict no-comments style as specified in the hackathon requirements.
+
+Source files (`.py`, `.ts`, `.tsx`) contain **zero explanatory comments**. This was an explicit constraint in the project specification:
+- No `# Step 1: parse the graph` style comments
+- No docstring-style narration of obvious logic
+- No AI-tool-signature comments
+
+Instead, the code relies on:
+- Self-explanatory function and variable names (`build_dependency_graph`, `try_deterministic_bump`)
+- Clear module organization (services/ folder with phase-specific files)
+- Type hints and Pydantic models for documentation
+- Comprehensive external documentation (README, SETUP, DEMO)
+
+This approach emphasizes code clarity through naming and structure rather than inline commentary.
+
 ## API Endpoints
 
 All responses use `ApiEnvelope<T>` format: `{ok: bool, data?: T, error?: ApiError}`
