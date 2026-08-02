@@ -54,7 +54,7 @@ async def get_patch(scan_id: str, patch_id: str) -> ApiEnvelope[PatchRecord] | J
     return ApiEnvelope(ok=True, data=patch)
 
 
-@router.get("/scan/{scan_id}/patch/{patch_id}/status", response_model=ApiEnvelope[PatchRecord])
+@router.post("/scan/{scan_id}/patch/{patch_id}/verify", response_model=ApiEnvelope[PatchRecord])
 async def get_patch_status(scan_id: str, patch_id: str) -> ApiEnvelope[PatchRecord] | JSONResponse:
     settings = get_settings()
     scan_store = ScanStore(settings.patchguard_data_dir)

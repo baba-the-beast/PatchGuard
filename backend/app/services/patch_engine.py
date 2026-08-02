@@ -1,5 +1,6 @@
 import json
 import logging
+import re
 import shutil
 from pathlib import Path
 from uuid import uuid4
@@ -8,6 +9,7 @@ import patch_ng
 from app.config import Settings
 from app.models import DependencyGraph, GraphNode, PatchRecord, StoredScan, VulnerabilityRecord
 from app.services.process import ProcessError, run_command
+from app.services.maven_adapter import MavenAdapter
 
 
 logger = logging.getLogger(__name__)
@@ -18,7 +20,8 @@ SYSTEM_PROMPT = (
     "vulnerability without changing the package's public API surface. Do not include any "
     "explanation, markdown fencing, or commentary outside the diff. If no safe patch is "
     "possible from the given source, respond with exactly: PATCH_NOT_POSSIBLE followed by a "
-    "one-line reason."
+    "one-line reason. Every diff path must be rooted at node_modules/<package-name>/; patches "
+    "that touch application files, package.json, lockfiles, or parent directories are invalid."
 )
 
 MAX_SOURCE_FILES = 6
@@ -36,10 +39,35 @@ async def generate_patch(scan: StoredScan, cve_id: str, settings: Settings) -> P
 
     workspace_path = create_workspace(Path(scan.clone_path), settings)
 
+    if scan.ecosystem == "Maven":
+        return MavenAdapter().generate_patch(scan.scan_id, cve_id, node, vulnerability, workspace_path)
+
+    if scan.ecosystem == "PyPI":
+        record = try_pypi_bump(scan.scan_id, cve_id, node, vulnerability, workspace_path)
+        if record is not None:
+            return record
+        return PatchRecord(
+            patch_id=uuid4().hex,
+            scan_id=scan.scan_id,
+            cve_id=cve_id,
+            package=node.name,
+            version=node.version,
+            node_id=node.id,
+            depth=node.depth,
+            method="pypi_bump",
+            status="needs_manual_review",
+            workspace_path=str(workspace_path),
+            reason="No published fixed version could be safely written to requirements.txt",
+        )
+
     if node.depth == 1:
         record = await try_deterministic_bump(scan.scan_id, cve_id, node, vulnerability, workspace_path)
         if record is not None:
             return record
+
+    record = try_override_bump(scan.scan_id, cve_id, node, vulnerability, workspace_path)
+    if record is not None:
+        return record
 
     return await try_llm_backport(scan.scan_id, cve_id, node, vulnerability, workspace_path, settings)
 
@@ -121,6 +149,91 @@ async def try_deterministic_bump(
     return None
 
 
+def try_pypi_bump(
+    scan_id: str,
+    cve_id: str,
+    node: GraphNode,
+    vulnerability: VulnerabilityRecord,
+    workspace_path: Path,
+) -> PatchRecord | None:
+    if node.depth != 1 or not vulnerability.fixed_versions:
+        return None
+    requirements_path = workspace_path / "requirements.txt"
+    if not requirements_path.exists():
+        return None
+    pattern = re.compile(rf"^(?P<name>{re.escape(node.name)})(?P<specifier>\s*(?:==|>=|~=|<=|!=|>|<).*)?$", re.IGNORECASE)
+    lines = requirements_path.read_text(encoding="utf-8").splitlines()
+    fixed_version = min(vulnerability.fixed_versions, key=version_sort_key)
+    for index, line in enumerate(lines):
+        match = pattern.match(line.strip())
+        if match is None:
+            continue
+        previous_spec = match.group("specifier") or ""
+        lines[index] = f"{match.group('name')}=={fixed_version}"
+        requirements_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        return PatchRecord(
+            patch_id=uuid4().hex,
+            scan_id=scan_id,
+            cve_id=cve_id,
+            package=node.name,
+            version=node.version,
+            node_id=node.id,
+            depth=node.depth,
+            method="pypi_bump",
+            status="generated",
+            workspace_path=str(workspace_path),
+            old_version_spec=previous_spec.strip() or None,
+            new_version_spec=f"=={fixed_version}",
+        )
+    return None
+
+
+def try_override_bump(
+    scan_id: str,
+    cve_id: str,
+    node: GraphNode,
+    vulnerability: VulnerabilityRecord,
+    workspace_path: Path,
+) -> PatchRecord | None:
+    if node.depth <= 1 or not vulnerability.fixed_versions:
+        return None
+    package_json_path = workspace_path / "package.json"
+    if not package_json_path.exists():
+        return None
+    manifest = json.loads(package_json_path.read_text(encoding="utf-8"))
+    overrides = manifest.setdefault("overrides", {})
+    if not isinstance(overrides, dict):
+        return None
+    fixed_version = min(vulnerability.fixed_versions, key=version_sort_key)
+    previous_override = overrides.get(node.name)
+    overrides[node.name] = fixed_version
+    package_json_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    logger.info(
+        "transitive override applied",
+        extra={"package": node.name, "old_spec": previous_override, "new_spec": fixed_version},
+    )
+    return PatchRecord(
+        patch_id=uuid4().hex,
+        scan_id=scan_id,
+        cve_id=cve_id,
+        package=node.name,
+        version=node.version,
+        node_id=node.id,
+        depth=node.depth,
+        method="override_bump",
+        status="generated",
+        workspace_path=str(workspace_path),
+        old_version_spec=str(previous_override) if previous_override is not None else None,
+        new_version_spec=fixed_version,
+    )
+
+
+def version_sort_key(version: str) -> tuple[tuple[int, ...], str]:
+    numeric, _, suffix = version.partition("-")
+    parts = tuple(int(part) if part.isdigit() else 0 for part in numeric.split("."))
+    return parts, suffix
+
+
 def collect_source_snippets(package_dir: Path) -> list[tuple[str, str]]:
     if not package_dir.exists():
         return []
@@ -158,7 +271,7 @@ def build_prompt(
         "Source files:",
     ]
     for relative_path, content in source_files:
-        parts.append(f"--- {relative_path} ---")
+        parts.append(f"--- node_modules/{vulnerability.package}/{relative_path} ---")
         parts.append(content)
     if retry_context is not None:
         previous_diff, failure_output = retry_context
@@ -183,10 +296,44 @@ def extract_response_text(response: anthropic.types.Message) -> str:
 
 
 def apply_unified_diff(workspace_path: Path, diff_text: str) -> bool:
+    if not is_package_scoped_diff(diff_text):
+        return False
     patch_set = patch_ng.fromstring(diff_text.encode("utf-8"))
     if not patch_set:
         return False
     return bool(patch_set.apply(root=str(workspace_path)))
+
+
+def is_package_scoped_diff(diff_text: str) -> bool:
+    paths = [line[4:].strip() for line in diff_text.splitlines() if line.startswith(("--- ", "+++ "))]
+    if not paths:
+        return False
+    for path in paths:
+        normalized = path.removeprefix("a/").removeprefix("b/")
+        if normalized == "/dev/null" or ".." in Path(normalized).parts or not normalized.startswith("node_modules/"):
+            return False
+    return True
+
+
+def add_patch_package_support(workspace_path: Path) -> None:
+    package_json_path = workspace_path / "package.json"
+    manifest = json.loads(package_json_path.read_text(encoding="utf-8"))
+    dev_dependencies = manifest.setdefault("devDependencies", {})
+    if not isinstance(dev_dependencies, dict):
+        raise PatchEngineError("package.json devDependencies must be an object")
+    dev_dependencies.setdefault("patch-package", "^8.0.0")
+    scripts = manifest.setdefault("scripts", {})
+    if not isinstance(scripts, dict):
+        raise PatchEngineError("package.json scripts must be an object")
+    existing_postinstall = scripts.get("postinstall", "")
+    if "patch-package" not in existing_postinstall:
+        scripts["postinstall"] = f"{existing_postinstall} && patch-package" if existing_postinstall else "patch-package"
+    package_json_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+
+
+async def persist_backport(workspace_path: Path, package_name: str) -> None:
+    await run_command(["npx", "--yes", "patch-package", package_name], workspace_path, 120)
+    add_patch_package_support(workspace_path)
 
 
 async def try_llm_backport(
@@ -232,7 +379,7 @@ async def try_llm_backport(
     client = anthropic.AsyncAnthropic(api_key=settings.anthropic_api_key)
     try:
         response = await client.messages.create(
-            model="claude-sonnet-4-5",
+            model=settings.anthropic_model,
             max_tokens=4096,
             system=SYSTEM_PROMPT,
             messages=[{"role": "user", "content": prompt}],
@@ -253,6 +400,21 @@ async def try_llm_backport(
         return PatchRecord(**base_kwargs, status="needs_manual_review", reason=f"Diff failed to apply: {exc}", diff=text)
 
     if not applied:
-        return PatchRecord(**base_kwargs, status="needs_manual_review", reason="Generated diff failed to apply cleanly", diff=text)
+        return PatchRecord(
+            **base_kwargs,
+            status="needs_manual_review",
+            reason="Generated diff must only change files inside the vulnerable package",
+            diff=text,
+        )
+
+    try:
+        await persist_backport(workspace_path, node.name)
+    except (PatchEngineError, ProcessError) as exc:
+        return PatchRecord(
+            **base_kwargs,
+            status="needs_manual_review",
+            reason=f"Backport could not be persisted as an npm patch: {exc}",
+            diff=text,
+        )
 
     return PatchRecord(**base_kwargs, status="generated", diff=text)

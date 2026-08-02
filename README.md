@@ -1,13 +1,13 @@
 # PatchGuard
 
-**Autonomous npm Supply Chain Vulnerability Patching Agent**
+**Autonomous Supply Chain Vulnerability Patching Agent**
 
 Built for Cybersecurity Hackathon — Domain 2, Problem Statement 1: Automated Software Supply Chain Vulnerability Patching Engine.
 
 ## What It Does
 
 Given a GitHub repository URL (or local path), PatchGuard:
-1. **Scans** the full transitive npm dependency graph
+1. **Scans** npm and Python/PyPI dependency graphs
 2. **Detects** CVEs in any nested dependency via OSV.dev
 3. **Generates** fixes (deterministic version bump OR LLM-generated backport diff)
 4. **Verifies** patches don't break the test suite
@@ -33,9 +33,9 @@ Zero human intervention required in the core loop.
 
 ### Prerequisites
 
-- Python 3.11, 3.12, or 3.13 (NOT 3.14)
+- Python 3.11 through 3.14
 - Node.js 18+
-- npm 8+
+- npm 8.3+
 - Git
 
 ### Backend
@@ -151,7 +151,7 @@ All responses use `ApiEnvelope<T>` format: `{ok: bool, data?: T, error?: ApiErro
 2. `GET /api/scan/{scan_id}` — Get scan details  
 3. `GET /api/scan/{scan_id}/vulnerabilities` — Fetch CVEs from OSV.dev
 4. `POST /api/scan/{scan_id}/patch/{cve_id}` — Generate patch
-5. `GET /api/scan/{scan_id}/patch/{patch_id}/status` — Run npm test
+5. `POST /api/scan/{scan_id}/patch/{patch_id}/verify` — Run npm test
 6. `POST /api/scan/{scan_id}/patch/{patch_id}/open-pr` — Create GitHub PR
 
 API docs available at http://localhost:8000/docs when backend is running.
@@ -163,6 +163,7 @@ Optional `.env` files:
 **Backend** (`backend/.env`):
 ```env
 ANTHROPIC_API_KEY=sk-ant-...        # For LLM backport patches
+ANTHROPIC_MODEL=claude-sonnet-4-20250514
 GITHUB_TOKEN=ghp_...                # For PR automation
 GITHUB_REPO_OWNER=your-username
 GITHUB_REPO_NAME=your-repo
@@ -182,7 +183,6 @@ System works in limited mode without API keys:
 ✅ **Zero comments** in source code (enforced via grep)  
 ✅ **Dark mode first** — Snyk/Socket.dev aesthetic (no generic AI templates)  
 ✅ **npm only** — scope intentionally limited to npm ecosystem  
-✅ **No Docker** — uses temp directories for speed  
 ✅ **Proper error handling** — structured ApiEnvelope responses everywhere  
 
 ## Verified Test Results

@@ -89,7 +89,9 @@ export function getPatch(scanId: string, patchId: string): Promise<PatchRecord> 
 }
 
 export function verifyPatch(scanId: string, patchId: string): Promise<PatchRecord> {
-  return request<PatchRecord>(`/api/scan/${encodeURIComponent(scanId)}/patch/${encodeURIComponent(patchId)}/status`);
+  return request<PatchRecord>(`/api/scan/${encodeURIComponent(scanId)}/patch/${encodeURIComponent(patchId)}/verify`, {
+    method: "POST"
+  });
 }
 
 export function openPullRequest(scanId: string, patchId: string): Promise<PatchRecord> {

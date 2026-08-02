@@ -85,7 +85,7 @@ async def build_pr_description(
     client = anthropic.AsyncAnthropic(api_key=settings.anthropic_api_key)
     try:
         response = await client.messages.create(
-            model="claude-sonnet-4-5",
+            model=settings.anthropic_model,
             max_tokens=1024,
             system=DESCRIPTION_SYSTEM_PROMPT,
             messages=[{"role": "user", "content": facts}],
@@ -114,6 +114,9 @@ async def push_patch_branch(workspace_path: Path, branch_name: str, patch: Patch
     try:
         await run_command(["git", "checkout", "-b", branch_name], workspace_path, 30)
         await run_command(["git", "add", "-A"], workspace_path, 30)
+        staged_changes = await run_command(["git", "status", "--porcelain"], workspace_path, 30)
+        if not staged_changes.strip():
+            raise GitHubAutomationError("The generated patch did not produce any commit-ready files")
         await run_command(
             [
                 "git",

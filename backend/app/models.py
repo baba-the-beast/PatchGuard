@@ -47,6 +47,7 @@ class GraphNode(BaseModel):
     version: str
     depth: int
     paths: list[list[str]]
+    ecosystem: Literal["npm", "PyPI", "Maven"] = "npm"
     vulnerabilities: list[VulnerabilityRecord] = Field(default_factory=list)
 
 
@@ -67,6 +68,7 @@ class ScanSummary(BaseModel):
     node_count: int
     edge_count: int
     max_depth: int
+    ecosystem: Literal["npm", "PyPI", "Maven"] = "npm"
     graph: DependencyGraph
 
 
@@ -78,6 +80,7 @@ class StoredScan(BaseModel):
     node_count: int
     edge_count: int
     max_depth: int
+    ecosystem: Literal["npm", "PyPI", "Maven"] = "npm"
 
 
 class VulnerabilityReport(BaseModel):
@@ -96,7 +99,7 @@ class PatchRecord(BaseModel):
     version: str
     node_id: str
     depth: int
-    method: Literal["deterministic_bump", "llm_backport"]
+    method: Literal["deterministic_bump", "override_bump", "pypi_bump", "maven_bump", "llm_backport"]
     status: Literal["generated", "verifying", "passed", "failed", "needs_manual_review"] = "generated"
     workspace_path: str
     attempt: int = 1

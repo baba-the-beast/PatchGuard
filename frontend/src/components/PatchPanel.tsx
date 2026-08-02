@@ -102,7 +102,7 @@ function PatchDetail({
       <div className="rounded-lg border border-border bg-surface p-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <p className="font-mono text-xs uppercase tracking-wide text-inkDim">{patch.method === "deterministic_bump" ? "Deterministic bump" : "LLM backport"}</p>
+            <p className="font-mono text-xs uppercase tracking-wide text-inkDim">{patch.method === "deterministic_bump" ? "Direct dependency bump" : patch.method === "override_bump" ? "Transitive dependency override" : patch.method === "pypi_bump" ? "Python dependency bump" : patch.method === "maven_bump" ? "Maven dependency bump" : "LLM backport"}</p>
             <h3 className="mt-1 font-display text-lg font-semibold text-ink">
               {patch.cve_id} · {patch.package}@{patch.version}
             </h3>

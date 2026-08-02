@@ -20,7 +20,7 @@ async def scan_repository(request: ScanRequest) -> ApiEnvelope[ScanSummary] | JS
     store = ScanStore(settings.patchguard_data_dir)
     try:
         scan_id, clone_path = await clone_repository(str(request.repo_url), settings)
-        graph = await build_dependency_graph(clone_path)
+        graph, ecosystem = await build_dependency_graph(clone_path)
         node_count = len(graph.nodes)
         edge_count = len(graph.edges)
         max_depth = max((node.depth for node in graph.nodes), default=0)
@@ -32,6 +32,7 @@ async def scan_repository(request: ScanRequest) -> ApiEnvelope[ScanSummary] | JS
             node_count=node_count,
             edge_count=edge_count,
             max_depth=max_depth,
+            ecosystem=ecosystem,
         )
         store.save_scan(stored_scan)
         summary = ScanSummary(
@@ -40,6 +41,7 @@ async def scan_repository(request: ScanRequest) -> ApiEnvelope[ScanSummary] | JS
             node_count=node_count,
             edge_count=edge_count,
             max_depth=max_depth,
+            ecosystem=ecosystem,
             graph=graph,
         )
         return ApiEnvelope(ok=True, data=summary)

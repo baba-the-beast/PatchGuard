@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import shutil
 from pathlib import Path
 
 
@@ -17,12 +18,19 @@ class ProcessError(RuntimeError):
 
 async def run_command(command: list[str], cwd: Path, timeout: int = 120) -> str:
     logger.info("running command", extra={"command": command, "cwd": str(cwd)})
-    process = await asyncio.create_subprocess_exec(
-        *command,
-        cwd=str(cwd),
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-    )
+    executable = shutil.which(command[0])
+    if executable is None:
+        raise ProcessError(command, -1, "", f"Command was not found: {command[0]}")
+    try:
+        process = await asyncio.create_subprocess_exec(
+            executable,
+            *command[1:],
+            cwd=str(cwd),
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+    except OSError as exc:
+        raise ProcessError(command, -1, "", str(exc)) from exc
     try:
         stdout_bytes, stderr_bytes = await asyncio.wait_for(process.communicate(), timeout=timeout)
     except asyncio.TimeoutError as exc:

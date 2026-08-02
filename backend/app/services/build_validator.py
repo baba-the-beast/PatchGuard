@@ -1,10 +1,13 @@
 import json
 import logging
+import os
+import sys
 from pathlib import Path
 from app.config import Settings
 from app.models import PatchRecord, StoredScan
 from app.services.patch_engine import create_workspace, find_vulnerability, try_llm_backport
 from app.services.process import ProcessError, run_command
+from app.services.maven_adapter import MavenAdapter
 
 
 logger = logging.getLogger(__name__)
@@ -29,7 +32,32 @@ def determine_verification_command(workspace_path: Path) -> list[str] | None:
     return None
 
 
-async def run_verification(workspace_path: Path) -> tuple[bool, str, str, str]:
+def python_executable(venv_path: Path) -> Path:
+    return venv_path / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
+
+
+async def run_python_verification(workspace_path: Path) -> tuple[bool, str, str, str]:
+    venv_path = workspace_path / ".patchguard-venv"
+    try:
+        await run_command([sys.executable, "-m", "venv", str(venv_path)], workspace_path, 90)
+        interpreter = python_executable(venv_path)
+        await run_command([str(interpreter), "-m", "pip", "install", "--disable-pip-version-check", "-r", "requirements.txt"], workspace_path, 240)
+    except ProcessError as exc:
+        return False, "python dependency install", exc.stdout, exc.stderr
+    if (workspace_path / "tests").exists() or (workspace_path / "pytest.ini").exists() or (workspace_path / "pyproject.toml").exists():
+        try:
+            stdout = await run_command([str(interpreter), "-m", "pytest"], workspace_path, 180)
+            return True, "python -m pytest", stdout, ""
+        except ProcessError as exc:
+            return False, "python -m pytest", exc.stdout, exc.stderr
+    return True, "python dependency install", "Python dependencies installed successfully", ""
+
+
+async def run_verification(workspace_path: Path, ecosystem: str) -> tuple[bool, str, str, str]:
+    if ecosystem == "Maven":
+        return await MavenAdapter().verify(workspace_path)
+    if ecosystem == "PyPI":
+        return await run_python_verification(workspace_path)
     try:
         await run_command(["npm", "install"], workspace_path, 180)
     except ProcessError as exc:
@@ -51,7 +79,7 @@ async def verify_patch(scan: StoredScan, patch: PatchRecord, settings: Settings)
         return patch
 
     patch.status = "verifying"
-    passed, command, stdout, stderr = await run_verification(Path(patch.workspace_path))
+    passed, command, stdout, stderr = await run_verification(Path(patch.workspace_path), scan.ecosystem)
     patch.verification_command = command
     patch.verification_stdout = truncate(stdout)
     patch.verification_stderr = truncate(stderr)

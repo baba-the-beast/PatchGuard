@@ -4,15 +4,11 @@ Autonomous npm Supply Chain Vulnerability Patching Agent for Cybersecurity Hacka
 
 ## System Requirements
 
-- **Python**: 3.11, 3.12, or 3.13 (NOT 3.14 - see notes below)
+- **Python**: 3.11 through 3.14
 - **Node.js**: 18.x or higher
-- **npm**: 8.x or higher
+- **npm**: 8.3 or higher
 - **Git**: Required for cloning repositories
 - **OS**: Windows, macOS, or Linux
-
-### Why Not Python 3.14?
-
-Python 3.14 is too new for some dependencies (pydantic-core) which require prebuilt binary wheels that aren't available yet. You can use Python 3.14 if you install Visual Studio Build Tools with C++ compiler, but Python 3.11-3.13 is recommended for a smoother setup.
 
 ## Quick Start
 
@@ -21,8 +17,8 @@ Python 3.14 is too new for some dependencies (pydantic-core) which require prebu
 ```bash
 cd backend
 
-# Create virtual environment with Python 3.11-3.13
-python3.11 -m venv .venv    # or python3.12, python3.13
+# Create virtual environment with Python 3.11-3.14
+python3.11 -m venv .venv
 
 # Activate virtual environment
 # On Windows:
@@ -56,6 +52,7 @@ Create `.env` files for API keys:
 **Backend** (`backend/.env`):
 ```env
 ANTHROPIC_API_KEY=your_anthropic_key_here
+ANTHROPIC_MODEL=claude-sonnet-4-20250514
 GITHUB_TOKEN=your_github_token_here
 GITHUB_REPO_OWNER=your_username
 GITHUB_REPO_NAME=your_repo
@@ -150,23 +147,10 @@ All endpoints return `ApiEnvelope<T>` format: `{ok: bool, data: T?, error: ApiEr
 2. **GET /api/scan/{scan_id}** - Retrieve scan details
 3. **GET /api/scan/{scan_id}/vulnerabilities** - Get CVE intelligence from OSV.dev
 4. **POST /api/scan/{scan_id}/patch/{cve_id}** - Generate patch (deterministic or LLM)
-5. **GET /api/scan/{scan_id}/patch/{patch_id}/status** - Run verification (npm test)
+5. **POST /api/scan/{scan_id}/patch/{patch_id}/verify** - Run verification (npm test)
 6. **POST /api/scan/{scan_id}/patch/{patch_id}/open-pr** - Create GitHub PR
 
 ## Troubleshooting
-
-### Python Version Issues
-
-**Problem**: `ERROR: Could not find a version that satisfies the requirement pydantic-core`
-
-**Solution**: Use Python 3.11-3.13 instead of 3.14:
-```bash
-# Check Python version
-python --version
-
-# Use specific version
-python3.11 -m venv .venv
-```
 
 ### React Peer Dependency Warnings
 
@@ -263,7 +247,6 @@ Update `frontend/.env` with production backend URL.
 1. **npm only** - No support for other package managers
 2. **Direct dependencies prioritized** - Deterministic bump only works for depth=1
 3. **Single CVE per patch** - No batch patching (hackathon scope)
-4. **No Docker** - Uses temp directories for speed (as specified)
 5. **Manual verification needed** - Full test suite recommended before merging PRs
 
 ## Support
@@ -271,7 +254,7 @@ Update `frontend/.env` with production backend URL.
 For issues during hackathon demo:
 1. Check backend logs: look for FastAPI error traces
 2. Check frontend console: Network tab in DevTools
-3. Verify Python version: `python --version` (must be 3.11-3.13)
+3. Verify Python version: `python --version` (must be 3.11-3.14)
 4. Verify Node version: `node --version` (must be 18+)
 
 ## License

@@ -38,6 +38,7 @@ export interface GraphNode {
   version: string;
   depth: number;
   paths: string[][];
+  ecosystem: "npm" | "PyPI" | "Maven";
   vulnerabilities: VulnerabilityRecord[];
 }
 
@@ -58,6 +59,7 @@ export interface ScanSummary {
   node_count: number;
   edge_count: number;
   max_depth: number;
+  ecosystem: "npm" | "PyPI" | "Maven";
   graph: DependencyGraph;
 }
 
@@ -69,6 +71,7 @@ export interface StoredScan {
   node_count: number;
   edge_count: number;
   max_depth: number;
+  ecosystem: "npm" | "PyPI" | "Maven";
 }
 
 export interface VulnerabilityReport {
@@ -79,7 +82,7 @@ export interface VulnerabilityReport {
   lookup_failures: LookupFailure[];
 }
 
-export type PatchMethod = "deterministic_bump" | "llm_backport";
+export type PatchMethod = "deterministic_bump" | "override_bump" | "pypi_bump" | "maven_bump" | "llm_backport";
 
 export type PatchStatus = "generated" | "verifying" | "passed" | "failed" | "needs_manual_review";
 

@@ -5,9 +5,9 @@ echo ============================================
 echo.
 
 REM Check Python version
-python --version 2>nul | findstr /C:"3.11" >nul || python --version 2>nul | findstr /C:"3.12" >nul || python --version 2>nul | findstr /C:"3.13" >nul
+python --version 2>nul | findstr /C:"3.11" >nul || python --version 2>nul | findstr /C:"3.12" >nul || python --version 2>nul | findstr /C:"3.13" >nul || python --version 2>nul | findstr /C:"3.14" >nul
 if %ERRORLEVEL% NEQ 0 (
-    echo [ERROR] Python 3.11, 3.12, or 3.13 required
+    echo [ERROR] Python 3.11 through 3.14 required
     echo Current version:
     python --version
     echo.

@@ -35,10 +35,10 @@ export function ScanView({ scan, report, scanning, scanError, onRunScan, patched
     <div className="flex flex-col gap-8">
       <div className="rounded-lg border border-border bg-surface p-6 shadow-panel">
         <p className="font-mono text-xs uppercase tracking-wide text-inkDim">Target repository</p>
-        <h2 className="mt-1 font-display text-xl font-semibold text-ink">Scan an npm project</h2>
+        <h2 className="mt-1 font-display text-xl font-semibold text-ink">Scan a software project</h2>
         <p className="mt-2 max-w-2xl text-sm leading-relaxed text-inkDim">
-          Provide a GitHub repository URL or a local path. PatchGuard clones it, resolves the full transitive
-          dependency tree, and cross-references every package against OSV.dev.
+          Provide a GitHub repository URL or a local path. PatchGuard automatically detects Maven, npm, and Python projects,
+          resolves their dependencies, and cross-references every package against OSV.dev.
         </p>
         <form onSubmit={handleSubmit} className="mt-5 flex flex-col gap-3 sm:flex-row">
           <div className="relative flex-1">
@@ -46,7 +46,7 @@ export function ScanView({ scan, report, scanning, scanError, onRunScan, patched
             <input
               value={repoUrl}
               onChange={(event) => setRepoUrl(event.target.value)}
-              placeholder="https://github.com/owner/repo"
+              placeholder="GitHub URL or local Maven / npm / Python project"
               className="w-full rounded border border-border bg-surface2 py-2.5 pl-9 pr-3 font-mono text-sm text-ink placeholder:text-inkFaint focus:border-accent focus:outline-none"
             />
           </div>
@@ -79,6 +79,7 @@ export function ScanView({ scan, report, scanning, scanError, onRunScan, patched
             <p className="mt-5 truncate font-mono text-xs text-inkFaint" title={scan.repo_url}>
               {scan.repo_url}
             </p>
+            <p className="mt-2 font-mono text-xs uppercase tracking-wide text-accent">{scan.ecosystem}</p>
           </div>
 
           <div className="rounded-lg border border-border bg-surface p-6 shadow-panel lg:col-span-2">

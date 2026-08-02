@@ -5,6 +5,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     anthropic_api_key: str | None = None
+    anthropic_model: str = "claude-sonnet-4-20250514"
     github_token: str | None = None
     github_repo_owner: str | None = None
     github_repo_name: str | None = None

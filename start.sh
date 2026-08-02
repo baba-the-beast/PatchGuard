@@ -13,9 +13,9 @@ NC='\033[0m' # No Color
 
 # Check Python version
 PYTHON_CMD=""
-for cmd in python3.13 python3.12 python3.11 python3 python; do
+for cmd in python3.14 python3.13 python3.12 python3.11 python3 python; do
     if command -v $cmd &> /dev/null; then
-        VERSION=$($cmd --version 2>&1 | grep -oP '3\.(11|12|13)')
+        VERSION=$($cmd --version 2>&1 | grep -oP '3\.(11|12|13|14)')
         if [ ! -z "$VERSION" ]; then
             PYTHON_CMD=$cmd
             echo -e "${GREEN}[OK]${NC} Found Python $($cmd --version 2>&1 | awk '{print $2}') at $cmd"
@@ -25,7 +25,7 @@ for cmd in python3.13 python3.12 python3.11 python3 python; do
 done
 
 if [ -z "$PYTHON_CMD" ]; then
-    echo -e "${RED}[ERROR]${NC} Python 3.11, 3.12, or 3.13 required"
+    echo -e "${RED}[ERROR]${NC} Python 3.11 through 3.14 required"
     echo "Current version:"
     python3 --version 2>&1 || python --version 2>&1
     echo ""
