@@ -1,0 +1,13 @@
+{
+  "name": "patchguard-demo-repo",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "test": "node index.js"
+  },
+  "dependencies": {
+    "mkdirp": "0.5.1",
+    "meow": "3.7.0",
+    "strip-ansi": "3.0.0"
+  }
+}
