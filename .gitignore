@@ -5,3 +5,14 @@ backend/data/
 backend/workspaces/
 demo-repo/node_modules/
 frontend/node_modules/
+
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.so
+*.egg
+*.egg-info/
+dist/
+build/
